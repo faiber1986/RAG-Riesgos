@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://riskrag.local/schemas/graph_node.schema.json",
+  "title": "Nodo Entidad extraido del grafo (segundo cinturon)",
+  "description": "Valida un nodo Entidad producido por graph_extract, DESPUES de la restriccion en la llamada a la API (output_config.format, AD-9). Es el SEGUNDO cinturon (principio III), no el primero. Los nodos estructurales (RiskType, Chunk, Document, Community) los crean otras etapas (seed, chunking, communities) y no pasan por aqui. additionalProperties=false.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["type", "canonical_name", "risk_types"],
+  "properties": {
+    "type": {
+      "type": "string",
+      "enum": ["Concept", "Model", "Method", "Regulation", "Instrument", "Event", "Formula"]
+    },
+    "canonical_name": { "type": "string", "minLength": 1 },
+    "aliases": {
+      "type": "array",
+      "description": "Nombres alternativos, incluidos en espanol para busqueda cruzada de idioma (FR-15).",
+      "items": { "type": "string" }
+    },
+    "risk_types": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": ["market", "credit", "liquidity", "operational", "alm", "counterparty", "legal", "generic_rm"]
+      }
+    },
+    "primary_risk_type": {
+      "type": "string",
+      "enum": ["market", "credit", "liquidity", "operational", "alm", "counterparty", "legal", "generic_rm"]
+    },
+    "canonical_latex": {
+      "type": "string",
+      "description": "Solo en Formula: forma canonica (clave de MERGE y deduplicacion, FR-8)."
+    },
+    "canonicalization": {
+      "type": "string",
+      "enum": ["symbolic", "textual"]
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "type": { "const": "Formula" } } },
+      "then": { "required": ["canonical_latex", "canonicalization"] }
+    }
+  ]
+}

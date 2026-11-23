@@ -1,0 +1,15 @@
+# Dependencias del juez de la evaluación (T039, AD-12).
+#
+# Aparte del entorno normal a propósito: solo `run_eval.py --judge` las usa, se
+# importan dentro de la función y ragas arrastra pandas/datasets/langchain. Quien
+# solo quiere consultar el corpus —o correr la parte determinista de la
+# evaluación, que da SM-1/SM-3/SM-6/SM-8— no necesita instalar nada de esto.
+#
+#     pip install -r rag_risk_pipeline/eval/requirements-eval.txt
+#
+# `tests/test_architecture.py` FALLA el build si langchain o ragas se importan
+# desde fuera de `eval/`: entran al proyecto encerrados en un directorio.
+
+ragas>=0.2.0
+langchain-anthropic>=0.3.0
+datasets>=2.19.0

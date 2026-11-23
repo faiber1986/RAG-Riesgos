@@ -1,0 +1,58 @@
+# Semilla determinista de la taxonomía de riesgo (FR-6, FR-7, principio III).
+# Los 8 RiskType y las aristas cruzadas se siembran a mano; el LLM NUNCA los
+# crea ni propone aristas RiskType->RiskType. Fuente: docs/research-brief.md §4.
+#
+# Cada arista cruzada lleva mechanism + source y se persiste con procedencia
+# sentinela (doc_id="seed", chunk_id="seed::<hash>"), principio II / AD-8.
+
+risk_types:
+  - name: market
+    label_es: "Riesgo de mercado"
+  - name: credit
+    label_es: "Riesgo de crédito"
+  - name: liquidity
+    label_es: "Riesgo de liquidez"
+  - name: operational
+    label_es: "Riesgo operativo"
+  - name: alm
+    label_es: "Gestión de activos y pasivos (ALM)"
+  - name: counterparty
+    label_es: "Riesgo de contraparte"
+  - name: legal
+    label_es: "Riesgo legal"
+  - name: generic_rm
+    label_es: "Gestión de riesgos (genérico)"
+
+# Aristas cruzadas curadas. La relación market<->liquidity es BIDIRECCIONAL
+# (corrección del research-brief): la espiral de financiación va en ambos sentidos.
+cross_edges:
+  - source: market
+    type: AMPLIFIES
+    target: liquidity
+    mechanism: margin_spiral
+    source_ref: "Brunnermeier & Pedersen, Review of Financial Studies 2009"
+  - source: market
+    type: AMPLIFIES
+    target: liquidity
+    mechanism: loss_spiral
+    source_ref: "Brunnermeier & Pedersen, Review of Financial Studies 2009"
+  - source: liquidity
+    type: AMPLIFIES
+    target: market
+    mechanism: fire_sale
+    source_ref: "Brunnermeier & Pedersen 2009; PLOS One 2016"
+  - source: credit
+    type: AMPLIFIES
+    target: counterparty
+    mechanism: wrong_way_risk
+    source_ref: "BIS, Counterparty credit risk in Basel III"
+  - source: counterparty
+    type: TRANSMITS_TO
+    target: credit
+    mechanism: default_contagion
+    source_ref: "BIS, Counterparty credit risk in Basel III"
+  - source: operational
+    type: TRANSMITS_TO
+    target: legal
+    mechanism: conduct_failure
+    source_ref: "Basilea, principios de gestión del riesgo operativo"

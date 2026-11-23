@@ -1,0 +1,41 @@
+# Secretos — nunca deben entrar al historial.
+# Una clave commiteada sobrevive a `git rm` y obliga a rotarla.
+.env
+.env.*
+!.env.example
+
+# Corpus: 98 MB de PDFs (Girling son 60 MB el solo).
+*.pdf
+
+# Entornos y cachés de Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Datos generados en runtime
+.cache/
+work/
+web_work/
+artifacts/
+qdrant_data/
+neo4j_data/
+neo4j_logs/
+
+# Salidas de los frameworks
+_bmad-output/
+
+# Sistema operativo
+Thumbs.db
+desktop.ini
+.DS_Store
+rag_pipeline_code.zip
+
+# Salida temporal del MCP de Playwright (capturas/snapshots de trabajo)
+.playwright-mcp/
+
+# Scripts de ingesta con rutas absolutas de la máquina (no portables)
+/ingest_*.ps1
+
+Libros Riesgo/

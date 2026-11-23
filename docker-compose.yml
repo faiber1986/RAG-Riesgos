@@ -1,0 +1,52 @@
+# Infraestructura local del GraphRAG de riesgos financieros.
+# T001 · AD-15 · Constitución §Stack
+#
+# BLOQUEADO por U2: el par Neo4j 2026.06 Community + GDS 2026.06.0 debe
+# levantar y exponer gds.leiden. El bootstrap (adapters/neo4j/bootstrap.py, T015)
+# lo comprueba al arrancar y aborta con el mensaje de config exacto si GDS no carga.
+#
+# Nota C1: el stack fijado es 2026.06 (constitución §Stack). Si U2 obliga al
+# fallback a 5.26 + GDS 2.13, hay que enmendar la constitución antes de fijarlo;
+# no es una desviación silenciosa.
+services:
+  neo4j:
+    # U2 resuelto empíricamente (2026-07-11): el tag 2026.06 NO existe en el
+    # registro; la última versión calendario publicada es 2026.05. Se usa la
+    # variante -community (constitución §Stack). GDS lo resuelve NEO4J_PLUGINS.
+    image: neo4j:2026.05-community
+    container_name: riskrag-neo4j
+    ports:
+      - "7474:7474"   # navegador HTTP
+      - "7687:7687"   # bolt
+    environment:
+      # Autenticación local; la contraseña vive en .env (nunca en git).
+      NEO4J_AUTH: "neo4j/${NEO4J_PASSWORD:-riskrag-local}"
+      # GDS como plugin gestionado por la imagen.
+      NEO4J_PLUGINS: '["graph-data-science"]'
+      # gds.* debe estar sin restringir para stream/write de leiden (AD-15).
+      NEO4J_dbms_security_procedures_unrestricted: "gds.*"
+      NEO4J_dbms_security_procedures_allowlist: "gds.*"
+      # Memoria acotada al equipo local (15,4 GB RAM).
+      NEO4J_server_memory_heap_max__size: "2G"
+      NEO4J_server_memory_pagecache_size: "1G"
+    volumes:
+      - ./neo4j_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:7474 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  qdrant:
+    image: qdrant/qdrant
+    container_name: riskrag-qdrant
+    ports:
+      - "6333:6333"   # REST/gRPC
+      - "6334:6334"
+    volumes:
+      - ./qdrant_data:/qdrant/storage
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c ':> /dev/tcp/127.0.0.1/6333' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12

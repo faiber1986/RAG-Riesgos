@@ -1,0 +1,50 @@
+# Dependencias que corren en esta maquina (CPU, sin CUDA).
+#
+# NO incluye mineru ni olmocr: son modelos de vision que requieren GPU NVIDIA.
+# Esos viven en rag_risk_pipeline/requirements.txt y solo se instalan en Colab.
+# Ver Fase C1 del plan.
+
+# --- LLM: multi-proveedor (LLM_PROVIDER en el .env elige) ---
+# El SDK de OpenAI habla tambien con DeepSeek, Groq y Gemini (endpoint compatible):
+# solo cambia base_url. Ver domain/config.py -> PROVIDERS.
+anthropic>=0.69.0
+openai>=1.40.0
+python-dotenv>=1.0.0
+
+# --- Grafo ---
+neo4j>=5.20.0
+
+# --- Vector DB ---
+qdrant-client>=1.9.0
+
+# --- Embeddings: bge-m3 en CPU (arrastra torch, ~200 MB) ---
+FlagEmbedding>=1.2.10
+
+# --- Chunking / validacion (reutiliza el pipeline existente) ---
+jsonschema>=4.21.0
+python-Levenshtein>=0.25.0
+pyyaml>=6.0
+
+# --- Comparacion simbolica de LaTeX ---
+sympy>=1.12
+antlr4-python3-runtime==4.11
+
+# --- Agente de recuperacion (solo lo importa agent/; test_architecture lo vigila) ---
+# Arrastra langchain-core y langsmith como dependencias transitivas. El test de
+# arquitectura FALLA el build si cualquiera de los tres aparece fuera de agent/.
+langgraph>=0.2.0
+
+# --- Evaluación con juez (T039) ---
+# Vive en `rag_risk_pipeline/eval/requirements-eval.txt`, no aquí:
+#     pip install -r rag_risk_pipeline/eval/requirements-eval.txt
+# ragas arrastra media galaxia (datasets, pandas, langchain) y solo hace falta
+# para `run_eval.py --judge`. La parte determinista de la evaluación —y todo el
+# resto del sistema— funciona sin instalar nada de eso.
+
+# --- Web app ---
+fastapi>=0.110.0
+uvicorn[standard]>=0.29.0
+python-multipart>=0.0.9
+
+# --- Tests ---
+pytest>=8.0.0

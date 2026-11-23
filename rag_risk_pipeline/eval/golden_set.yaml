@@ -1,0 +1,636 @@
+# Conjunto de Oro — T038 · FR-18 · SM-1/SM-2/SM-3
+#
+# 24 preguntas con respuesta y procedencia conocidas, cubriendo los tres modos
+# (local aislado, cruzado, global) y los 8 tipos de riesgo de la ontología.
+#
+# CÓMO SE CONSTRUYÓ. No es un cuestionario escrito de memoria: cada pregunta se
+# derivó de un chunk REAL del corpus ya ingerido (`artifacts/*/prepared.jsonl`),
+# y `ground_truth` parafrasea lo que ese pasaje dice —no lo que el evaluador
+# cree que dice—. Por eso cada entrada lleva el `chunk_id` exacto: el evaluador
+# puede comprobar la recuperación por identidad, sin depender de que el texto
+# de la respuesta coincida palabra por palabra.
+#
+# PÁGINAS. `pages` son páginas del PDF (el mismo campo `page_start`/`page_end`
+# que el sistema muestra como procedencia), NO la numeración impresa del libro,
+# que en estos textos va desplazada ~20-30 páginas. Comparar contra lo que la UI
+# enseña es comparar manzanas con manzanas.
+#
+# IDIOMA. Preguntas en español sobre corpus en inglés, a propósito: FR-15 dice
+# que la recuperación densa debe cruzar el idioma sin trabajo adicional, y este
+# conjunto es donde esa suposición se mide.
+#
+# AISLAMIENTO. En las preguntas `local`, todos los chunks esperados declaran el
+# `risk_type` de la pregunta. No es casualidad: bajo aislamiento el filtro los
+# excluiría si no lo declararan, y el fallo sería de la clasificación en ingesta,
+# no de la recuperación. Un chunk correcto que el filtro no puede ver no sirve
+# como referencia.
+#
+# ADVERTENCIA DE USO. Estas 24 preguntas detectan regresiones; no bastan para
+# comparar configuraciones finas (spec.md §Assumptions). Si el número sube y baja
+# por una pregunta, no ha cambiado nada.
+
+version: 1
+
+# Etiquetas legibles de los doc_id, para que las entradas se puedan leer sin
+# consultar la base. El doc_id es lo que persiste en Qdrant y Neo4j.
+documents:
+  d0f38d4bde53bdbd: "Jorion — Value at Risk (2011)"
+  c9ba0cede8e0d1f1: "Hull — Risk Management and Financial Institutions (2018)"
+  84b0c1e0fbefaead: "Hull — Options, Futures and Other Derivatives (2017)"
+  309491ab01fccda8: "Bessis — Risk Management in Banking (2015)"
+  7e8e772a5c0cf6e5: "McNeil, Frey & Embrechts — Quantitative Risk Management (2005)"
+  c87f460aabdc9e64: "Matz & Neu — Liquidity Risk Measurement and Management (2012)"
+  10a24ec0c1eb9e6f: "Girling — Operational Risk Management (2013)"
+  9ae51e8f9bbfa99b: "RiskMetrics — Technical Document (J.P. Morgan)"
+  5604aee83599efee: "CreditMetrics — Technical Document"
+  # Entrecomillado a propósito: es todo dígitos y YAML lo leería como entero,
+  # y entonces no casaría con el `doc` de las preguntas ni con el doc_id de Qdrant.
+  "9903247001024183": "Lando — Credit Risk Modeling (2009)"
+  d9491f870b4d8ffa: "BIS — Principles for the Sound Management of Operational Risk"
+
+# ---------------------------------------------------------------------------
+# Modo local: aislamiento estricto. La respuesta debe salir SOLO del tipo de
+# riesgo inferido. Si el router clasifica mal, la pregunta falla — y eso es
+# justamente lo que se quiere detectar.
+# ---------------------------------------------------------------------------
+questions:
+
+  - id: L01
+    mode: local
+    risk_type: market
+    question: "¿Cómo se define formalmente el valor en riesgo (VaR) de una cartera?"
+    ground_truth: >-
+      El VaR es la peor pérdida sobre un horizonte objetivo tal que la probabilidad
+      de que la pérdida real la supere es baja y está prefijada. Formalmente, con
+      nivel de confianza c y pérdida L medida como número positivo, el VaR es la
+      menor pérdida en valor absoluto que cumple P(L > VaR) ≤ 1 − c. La definición
+      descansa sobre dos factores cuantitativos: el horizonte y el nivel de confianza.
+    expected:
+      - doc: d0f38d4bde53bdbd
+        pages: [127, 127]
+        chunk_id: 6687d4ba-22fb-5da8-9be7-2b3eb8112453
+
+  - id: L02
+    mode: local
+    risk_type: market
+    question: "¿Qué factor de decaimiento usa RiskMetrics para la volatilidad diaria y qué significa?"
+    ground_truth: >-
+      RiskMetrics usa un factor de decaimiento λ = 0,94 para el pronóstico de
+      volatilidad a un día. La volatilidad se estima con ponderación exponencial,
+      σ²(t+1|t) = λ·σ²(t|t−1) + (1 − λ)·r²(t), de modo que las observaciones
+      recientes pesan más que las antiguas. El 0,94 es el valor óptimo elegido
+      minimizando el error de pronóstico sobre las series de mercado.
+    expected:
+      - doc: 9ae51e8f9bbfa99b
+        pages: [93, 93]
+        chunk_id: 8d5c0ec6-d75d-5529-b6f8-bc033a596d56
+      - doc: 9ae51e8f9bbfa99b
+        pages: [111, 111]
+        chunk_id: fd4156b1-a448-5530-b118-a3ac21dc3266
+
+  - id: L03
+    mode: local
+    risk_type: market
+    question: "¿En qué consiste la simulación histórica para estimar el VaR y qué supuesto hace sobre los días pasados?"
+    ground_truth: >-
+      Consiste en construir una base con los movimientos diarios de todas las
+      variables de mercado durante un periodo; cada ensayo de simulación supone que
+      los cambios porcentuales de las variables son los de un día concreto de esa
+      historia, y de la distribución de pérdidas resultante se lee el VaR o el ES.
+      El enfoque básico da a cada día pasado el mismo peso (1/n); hay variantes que
+      ponderan más las observaciones recientes por reflejar mejor la volatilidad actual.
+    expected:
+      - doc: c9ba0cede8e0d1f1
+        pages: [343, 343]
+        chunk_id: 111a7982-8b43-50a6-822d-c571804a0da6
+      - doc: c9ba0cede8e0d1f1
+        pages: [331, 331]
+        chunk_id: 3168ac63-7fcc-571a-b935-be2a3065e6e3
+
+  - id: L04
+    mode: local
+    risk_type: credit
+    question: "¿Cómo trata el modelo de Merton el capital de una empresa y para qué sirve?"
+    ground_truth: >-
+      Merton (1974) modela el capital (equity) como una opción sobre los activos de
+      la empresa: con un bono cupón cero de nominal D que vence en T, el valor del
+      capital en T es E_T = max(V_T − D, 0), es decir, una opción de compra sobre el
+      valor de los activos con precio de ejercicio igual a la deuda. Si V_T < D es
+      racional incumplir y el capital vale cero. Sirve para estimar probabilidades de
+      incumplimiento a partir de precios de acciones, que se actualizan a diario,
+      en lugar de depender de ratings que se revisan con poca frecuencia.
+    expected:
+      - doc: 84b0c1e0fbefaead
+        pages: [578, 578]
+        chunk_id: c262c255-dda5-5fc5-a082-e4c8d41e4b6a
+      - doc: 309491ab01fccda8
+        pages: [256, 257]
+        chunk_id: eff2a394-1a99-50a7-937c-db8e7977dded
+
+  - id: L05
+    mode: local
+    risk_type: credit
+    question: "¿Qué es la matriz de transición en CreditMetrics y cómo se cambia de horizonte temporal?"
+    ground_truth: >-
+      Es la tabla de probabilidades de migración de calidad crediticia entre
+      calificaciones en un horizonte dado (típicamente un año). Para calcular riesgo
+      de crédito a otro horizonte hay que cambiar dos parámetros: las fórmulas de
+      revaluación del instrumento y las propias probabilidades de migración, que se
+      reexpresan al nuevo horizonte —una forma de hacerlo es multiplicar la matriz de
+      corto plazo por sí misma—. La matriz anual se elige como la que mejor replica,
+      en mínimos cuadrados, las tasas de incumplimiento acumuladas históricas.
+    expected:
+      - doc: 5604aee83599efee
+        pages: [45, 47]
+        chunk_id: e6aa5a95-1b0e-5426-bd42-ae7458659498
+      - doc: 5604aee83599efee
+        pages: [84, 85]
+        chunk_id: 8f40904a-208c-55f6-8fb0-ba8e5cf4f06e
+
+  - id: L06
+    mode: local
+    risk_type: liquidity
+    question: "¿Qué exige el ratio de cobertura de liquidez (LCR) y sobre qué horizonte?"
+    ground_truth: >-
+      El LCR busca mejorar la resistencia a corto plazo del perfil de liquidez del
+      banco asegurando que tenga activos líquidos de alta calidad suficientes para
+      sobrevivir un escenario de estrés agudo de un mes. Exige que el valor de
+      liquidación de los activos elegibles a corto plazo sea mayor o igual que las
+      salidas netas bajo estrés medidas sobre un periodo de 30 días. El escenario de
+      estrés puede incluir una rebaja significativa del rating público, pérdida
+      parcial de depósitos, pérdida de financiación mayorista no garantizada, aumento
+      de los descuentos (haircuts) en financiación garantizada y mayores exigencias
+      de colateral.
+    expected:
+      - doc: 309491ab01fccda8
+        pages: [36, 36]
+        chunk_id: a65ba137-4502-54b4-a916-401cd7dc5f85
+
+  - id: L07
+    mode: local
+    risk_type: liquidity
+    question: "¿Qué impone el ratio de financiación estable neta (NSFR) y en qué se diferencia del LCR?"
+    ground_truth: >-
+      El NSFR impone un nivel mínimo de financiación a largo plazo en función de los
+      activos del banco: compara la financiación estable disponible a un año
+      (capital, acciones preferentes y pasivos con vencimiento igual o superior a un
+      año) con la requerida por la composición del activo. Se diferencia del LCR en
+      el horizonte y el objetivo: el LCR cubre la supervivencia a 30 días con activos
+      líquidos de alta calidad, mientras que el NSFR ataca la estructura de
+      financiación a un año. Ambos son los dos requisitos cuantitativos de liquidez
+      de Basilea III.
+    expected:
+      - doc: 309491ab01fccda8
+        pages: [34, 34]
+        chunk_id: 82dab1d9-b367-502d-9e48-2bff30eb3bd1
+      - doc: c87f460aabdc9e64
+        pages: [438, 439]
+        chunk_id: 16c0990c-86f5-5f95-b7c7-af8418fe3eac
+
+  - id: L08
+    mode: local
+    risk_type: operational
+    question: "¿Cuáles son las categorías de eventos de riesgo operativo de Basilea y cómo se define el fraude interno?"
+    ground_truth: >-
+      Basilea define siete categorías de eventos de riesgo operativo: fraude interno;
+      fraude externo; clientes, productos y prácticas de negocio; prácticas de empleo
+      y seguridad en el puesto de trabajo; ejecución, entrega y gestión de procesos;
+      daños a activos físicos; e interrupción del negocio y fallos de sistemas. El
+      fraude interno son las pérdidas debidas a actos destinados a defraudar,
+      apropiarse indebidamente de bienes o eludir regulaciones, la ley o la política
+      de la empresa, en los que participa al menos una parte interna, excluyendo los
+      eventos de diversidad o discriminación. En el Anexo 9 de Basilea II se desglosa
+      en dos subcategorías de nivel 2: actividad no autorizada, y robo y fraude.
+    expected:
+      - doc: 10a24ec0c1eb9e6f
+        pages: [22, 23]
+        chunk_id: b6037dfb-b415-50ca-b7e2-402f907fa47b
+      - doc: 10a24ec0c1eb9e6f
+        pages: [110, 111]
+        chunk_id: e7ef92a2-18c9-5f75-a37e-3ab2fd26143f
+
+  - id: L09
+    mode: local
+    risk_type: operational
+    question: "¿Qué son los indicadores clave de riesgo (KRI) y en qué se distinguen de una métrica cualquiera?"
+    ground_truth: >-
+      Los KRI son el último bloque de recolección de datos del marco de riesgo
+      operativo: sirven para tomar el pulso al entorno de riesgo cambiante,
+      monitorizando factores de riesgo externos, internos y el entorno de control.
+      Aunque los profesionales usan a veces "KRI" y "métrica" indistintamente, no son
+      lo mismo: las métricas monitorizan de forma transversal y pueden asociarse a
+      datos de pérdidas, a riesgos o controles de la autoevaluación (RCSA) y alimentar
+      el análisis de escenarios, mientras que un KRI verdadero es un indicador
+      adelantado, que anticipa puntos de riesgo emergente. Los KRI suelen aparecer
+      como subproducto de los programas de medición del riesgo operativo, junto con la
+      RCSA en la que los gestores de cada unidad identifican sus propios riesgos.
+    expected:
+      - doc: 10a24ec0c1eb9e6f
+        pages: [53, 54]
+        chunk_id: c4552e10-d952-5111-9280-575c012d092f
+      - doc: c9ba0cede8e0d1f1
+        pages: [559, 559]
+        chunk_id: b680c1d5-0965-501a-bda3-7c052b022552
+
+  - id: L10
+    mode: local
+    risk_type: counterparty
+    question: "¿Qué es el netting en un contrato marco ISDA y cómo reduce la exposición?"
+    ground_truth: >-
+      El netting es una cláusula del contrato marco ISDA según la cual, en caso de
+      incumplimiento, todas las operaciones cubiertas se consideran una sola: si la
+      contraparte incumple una, debe incumplirlas todas. Sin netting la exposición es
+      la suma de los valores positivos, Σ max(V_i, 0); con netting es el máximo del
+      valor neto de la cartera, max(Σ V_i, 0). En el ejemplo de tres swaps por
+      +24, −17 y +8 millones, la pérdida sin netting sería de 32 millones y con
+      netting de 15.
+    expected:
+      - doc: c9ba0cede8e0d1f1
+        pages: [384, 385]
+        chunk_id: 544c3b4e-61b1-52ac-b100-42d251554fcb
+      - doc: d0f38d4bde53bdbd
+        pages: [490, 490]
+        chunk_id: 6012d8c9-93ea-5e23-80ed-333d0c6d6a69
+
+  - id: L11
+    mode: local
+    risk_type: alm
+    question: "¿Qué mide el gap de duración y cómo se inmuniza el valor económico del balance?"
+    ground_truth: >-
+      El valor económico (EV) es la diferencia entre el valor de los activos y el de
+      los pasivos, y su sensibilidad a un desplazamiento paralelo de la curva depende
+      de las duraciones de ambos lados. Para neutralizar la sensibilidad del EV, las
+      variaciones de valor de activos y pasivos deben ser idénticas, lo que impone una
+      relación entre valores y duraciones: el gap de duración es la diferencia
+      ponderada D_A·V_A − D_L·V_L, expresada en valor y no en años. Con equity al 8%
+      del activo (V_L = 92% de V_A), D_A = 2 y D_L = 1, el gap ponderado ronda el
+      −108% del activo. Gestionarlo obliga a ajustar tanto los valores como las
+      duraciones, y como el balance comercial da poco margen, suele requerir
+      instrumentos fuera de balance.
+    expected:
+      - doc: 309491ab01fccda8
+        pages: [90, 90]
+        chunk_id: 2d630939-3e2e-5c67-b9c5-775f18560857
+      - doc: 309491ab01fccda8
+        pages: [91, 91]
+        chunk_id: 8ed40f74-b6bf-500b-8b91-b9b0d43c5839
+
+  - id: L12
+    mode: local
+    risk_type: legal
+    question: "¿Cómo se define el riesgo legal y con qué mecanismos se limita?"
+    ground_truth: >-
+      El riesgo legal es el riesgo de pérdidas por multas y sanciones derivadas de
+      actuaciones supervisoras, así como por acuerdos privados. Se limita con
+      políticas desarrolladas por la asesoría jurídica y aprobadas por la alta
+      dirección: antes de operar hay que asegurarse de que las contrapartes tienen
+      capacidad legal para hacerlo y de que los términos del contrato son sólidos.
+      Aun así, los contratos que causan grandes pérdidas suelen acabar en pleito,
+      alegando que no eran adecuados al perfil del cliente. La industria reduce el
+      riesgo legal con contratos estandarizados —como los acuerdos marco de
+      compensación (netting)—, cuyo lenguaje cuidado abarata las disputas de
+      interpretación; el VaR también se usa como control, definiendo la idoneidad en
+      términos de límites de VaR que exigen firmas de mayor rango.
+    expected:
+      - doc: d0f38d4bde53bdbd
+        pages: [539, 539]
+        chunk_id: 8b92d7e6-9c97-5814-893c-d229c2d8cea2
+
+  # `market` y no `generic_rm`, aunque el tema sea teoría de medidas de riesgo:
+  # los dos chunks que lo explican están clasificados como `market` en ingesta, y
+  # bajo aislamiento el filtro no vería un chunk etiquetado de otra forma. La
+  # referencia tiene que ser alcanzable, o mide la clasificación y no el retriever.
+  - id: L13
+    mode: local
+    risk_type: market
+    question: "¿Por qué se dice que el VaR no es una medida de riesgo coherente?"
+    ground_truth: >-
+      Porque incumple el axioma de subaditividad de Artzner et al. (1997, 1999): la
+      medida de la suma de dos posiciones puede superar la suma de las medidas, de
+      modo que el VaR puede penalizar la diversificación en lugar de premiarla. Ese
+      es el fundamento de la crítica a sus propiedades de agregación. El expected
+      shortfall sí es coherente: cumple ϱ(L₁ + L₂) ≤ ϱ(L₁) + ϱ(L₂), y el peor caso
+      corresponde a pérdidas comonótonas; pertenece además a la clase de medidas
+      espectrales, que comparten esa propiedad.
+    expected:
+      - doc: 7e8e772a5c0cf6e5
+        pages: [56, 56]
+        chunk_id: 8f9d07c6-13f0-5721-a59a-99928939ca69
+      - doc: 7e8e772a5c0cf6e5
+        pages: [255, 255]
+        chunk_id: d16211d4-062d-52a7-a988-876b153350b7
+
+  # -------------------------------------------------------------------------
+  # Modo cruzado: el usuario renuncia al aislamiento a propósito. Cada pregunta
+  # apunta a UNO de los seis mecanismos sembrados en `seeds/risk_edges.yaml`, y
+  # los chunks esperados cubren AMBOS lados del par — es lo que mide SM-1
+  # (fragmentos de los dos tipos de riesgo en ≥90% de los casos).
+  # -------------------------------------------------------------------------
+
+  - id: X01
+    mode: cross
+    risk_pair: [market, liquidity]
+    mechanism: margin_spiral
+    question: "¿Cómo puede una caída de precios de mercado desencadenar una espiral de márgenes que agrave la liquidez del banco?"
+    ground_truth: >-
+      Al caer los precios de mercado, el colateral ya entregado vale menos y los
+      prestamistas exigen más colateral para la deuda garantizada existente: es la
+      "espiral de márgenes" de Brunnermeier. El banco debe consumir parte de su
+      colchón de liquidez o reducir deuda garantizada, lo que aumenta el estrés de
+      financiación garantizada y realimenta el ciclo. La caída de precios se
+      autoalimenta porque el aumento de volatilidad hace que los límites basados en
+      VaR fuercen más ventas y porque los compradores potenciales prefieren esperar.
+      La implicación para el análisis de escenarios de liquidez es que el daño
+      depende de la dependencia de financiación volátil: un banco financiado con
+      pasivos estables no vería el ciclo propagarse igual.
+    expected:
+      - doc: c87f460aabdc9e64
+        pages: [131, 131]
+        chunk_id: 79d522b4-dcb9-5f10-a446-6b53a40734d9
+        risk_side: market
+      - doc: c87f460aabdc9e64
+        pages: [133, 133]
+        chunk_id: 5d8b679d-b80b-5906-ba60-d8ace455d8d2
+        risk_side: liquidity
+
+  - id: X02
+    mode: cross
+    risk_pair: [market, liquidity]
+    mechanism: loss_spiral
+    question: "¿Qué es la espiral de pérdidas y por qué el apalancamiento la hace peor?"
+    ground_truth: >-
+      La espiral de pérdidas es la caída de capital provocada por las pérdidas de
+      valoración a mercado —agravada cuando las posiciones menos negociables se
+      valoran a modelo, porque los precios más bajos y la mayor volatilidad son
+      insumos clave del modelo—, que obliga a vender más y vuelve a hundir los
+      precios. El apalancamiento la empeora: los fondos de cobertura, la banca de
+      inversión y, en menor medida, la banca comercial operan muy apalancados porque
+      sus actividades tienen márgenes muy estrechos, de modo que una caída pequeña
+      del valor de los activos consume una fracción grande del capital y fuerza el
+      desapalancamiento.
+    expected:
+      - doc: c87f460aabdc9e64
+        pages: [131, 131]
+        chunk_id: 79d522b4-dcb9-5f10-a446-6b53a40734d9
+        risk_side: market
+      - doc: c87f460aabdc9e64
+        pages: [130, 131]
+        chunk_id: 44794318-0ef8-5bfb-9e90-4a55b39d1cce
+        risk_side: liquidity
+
+  - id: X03
+    mode: cross
+    risk_pair: [liquidity, market]
+    mechanism: fire_sale
+    question: "¿Cómo afectan las ventas forzadas de activos por problemas de liquidez a los precios de mercado y al VaR?"
+    ground_truth: >-
+      Las entidades apalancadas reducen deuda vendiendo activos a precio de saldo;
+      bajo condiciones adversas las reglas de valor razonable convierten esas ventas
+      en minusvalías que erosionan la base de capital, de modo que solvencia y
+      liquidez dejan de ser problemas separados. En un mercado a la baja, los ratios
+      loan-to-value obligan además a aportar más colateral o a reducir deuda,
+      alimentando la venta. Para la medición esto significa que el VaR estándar se
+      queda corto: solo recoge el componente de horquilla bid-ask, apropiado para
+      una cartera pequeña, pero no el impacto en precio de la propia liquidación, que
+      exige incorporar una función precio-cantidad.
+    expected:
+      - doc: 309491ab01fccda8
+        pages: [31, 31]
+        chunk_id: 8e6487bb-a0e8-5d36-99f2-f9b64b656394
+        risk_side: liquidity
+      - doc: d0f38d4bde53bdbd
+        pages: [363, 364]
+        chunk_id: e2bb7be7-e53a-5972-a094-1eb4a7ae4918
+        risk_side: market
+
+  - id: X04
+    mode: cross
+    risk_pair: [credit, counterparty]
+    mechanism: wrong_way_risk
+    question: "¿Qué relación hay entre la correlación de incumplimientos y el riesgo de correlación adversa (wrong-way risk) frente a una contraparte?"
+    ground_truth: >-
+      Hay wrong-way risk cuando existe dependencia positiva entre la probabilidad de
+      incumplimiento de la contraparte y la exposición frente a ella: la contraparte
+      tiende a incumplir justo cuando más se le debe (el caso inverso es right-way
+      risk). El caso típico es una contraparte que vende protección mediante un CDS,
+      como AIG: si el diferencial de crédito de la entidad de referencia se amplía, la
+      protección vale más para el dealer, pero como los diferenciales de distintas
+      empresas están correlacionados, también sube la probabilidad de incumplimiento
+      de la propia contraparte. Esa correlación de incumplimientos —empresas del mismo
+      sector o región afectadas por los mismos eventos, y tasas medias de
+      incumplimiento más altas en unos años que en otros— es lo que enlaza el riesgo
+      de crédito con el de contraparte. En regulación se corrige elevando la EAD con
+      el multiplicador alfa, fijado en 1,4 y nunca inferior a 1,2 si lo modela el banco.
+    expected:
+      - doc: c9ba0cede8e0d1f1
+        pages: [498, 499]
+        chunk_id: e51046b8-a1db-50ef-9bc6-a2bbc1349ba0
+        risk_side: counterparty
+      - doc: 84b0c1e0fbefaead
+        pages: [586, 586]
+        chunk_id: 120faa11-559f-5f25-af5f-b35d0c974148
+        risk_side: credit
+
+  - id: X05
+    mode: cross
+    risk_pair: [counterparty, credit]
+    mechanism: default_contagion
+    question: "¿Cómo se transmite el incumplimiento de una contraparte al resto del sistema y qué papel juegan las cámaras centrales?"
+    ground_truth: >-
+      El incumplimiento de una entidad eleva la intensidad de incumplimiento de las
+      demás sin desencadenarlo directamente —un contagio "débil" en los modelos de
+      forma reducida, donde el estado incorpora si aún se sienten las secuelas del
+      shock—. Por eso el mercado OTC se consideró en parte responsable de la crisis de
+      2008 y, tras la reunión del G20 en Pittsburgh en 2009, los reguladores
+      empujaron el mercado hacia la compensación centralizada: una cámara central
+      (CCP) se interpone entre las dos partes de la operación y entra en
+      transacciones compensatorias con cada una, concentrando y mutualizando el
+      riesgo de contraparte en lugar de dejarlo bilateral.
+    expected:
+      - doc: "9903247001024183"
+        pages: [250, 251]
+        chunk_id: dac43074-2511-5f4a-8208-991c69fde100
+        risk_side: credit
+      - doc: c9ba0cede8e0d1f1
+        pages: [431, 432]
+        chunk_id: 5d5a60f2-6ebd-5309-b604-c7ad8c31c398
+        risk_side: counterparty
+      - doc: c9ba0cede8e0d1f1
+        pages: [434, 435]
+        chunk_id: cf04d508-03c4-5ec5-a477-40edd0488927
+        risk_side: counterparty
+
+  - id: X06
+    mode: cross
+    risk_pair: [operational, legal]
+    mechanism: conduct_failure
+    question: "¿Cómo se convierte un fallo de conducta operativa en riesgo legal para el banco?"
+    ground_truth: >-
+      La propia definición de Basilea lo conecta: el riesgo operativo es el riesgo de
+      pérdida por procesos internos, personas y sistemas inadecuados o fallidos, o por
+      eventos externos, e incluye explícitamente el riesgo legal (aunque excluye el
+      estratégico y el reputacional). El caso LIBOR lo ilustra: la manipulación de
+      tipos por parte de empleados —un fallo de conducta— derivó en una multa récord
+      de 451 millones de dólares para Barclays, hundió la cotización del banco y
+      desencadenó investigaciones y sanciones de autoridades estadounidenses y
+      británicas que se extendieron a más de una docena de entidades, con fiscales
+      generales de Nueva York y Connecticut investigando a 16 bancos.
+    expected:
+      - doc: d9491f870b4d8ffa
+        pages: [11, 11]
+        chunk_id: 88ada2d7-93b7-5065-a5e9-021efd74c19b
+        risk_side: operational
+      - doc: 10a24ec0c1eb9e6f
+        pages: [275, 275]
+        chunk_id: 0b97261e-222c-5980-ba17-17a7a3229316
+        risk_side: legal
+
+  # -------------------------------------------------------------------------
+  # Modo global: se responde con resúmenes de comunidad, no con un pasaje. Aquí
+  # NO se exige una página concreta: se exige cobertura — que la respuesta se
+  # apoye en varios documentos y mencione los conceptos clave. `expected` lista
+  # chunks representativos (buenos anclajes de recuperación), y `must_mention`
+  # es lo que una respuesta correcta no puede omitir.
+  # -------------------------------------------------------------------------
+
+  - id: G01
+    mode: global
+    risk_type: generic_rm
+    question: "¿Qué dice el corpus en general sobre las pruebas de estrés y por qué complementan al VaR?"
+    ground_truth: >-
+      Las pruebas de estrés examinan las colas allí donde el VaR se ocupa de la
+      dispersión de los resultados, y son un componente esencial del sistema de
+      gestión de riesgos porque identifican vulnerabilidades cruciales que el modelo
+      estadístico no ve. El Comité de Basilea exige que los cálculos de riesgo de
+      mercado basados en modelos VaR internos vayan acompañados de pruebas de estrés
+      "rigurosas y exhaustivas", y lo mismo para los bancos bajo IRB. En liquidez el
+      énfasis está en el proceso más que en el resultado: el valor está en poder
+      gestionar cuando se planifica y no cuando ya se ha chocado contra el muro, con
+      modelización determinista de escenarios a varios niveles de estrés y una
+      frecuencia mínima mensual para los bancos grandes o complejos en condiciones
+      normales.
+    must_mention: ["colas", "escenarios", "Basilea", "liquidez"]
+    expected:
+      - doc: d0f38d4bde53bdbd
+        pages: [394, 395]
+        chunk_id: ebf73824-f683-5327-b8bb-9e5d4b1eeb45
+      - doc: c9ba0cede8e0d1f1
+        pages: [534, 534]
+        chunk_id: cb49f7e2-fa82-5cf9-9d31-792824d5d94f
+      - doc: c87f460aabdc9e64
+        pages: [172, 172]
+        chunk_id: daa35c10-d0c8-5e49-a35a-ea0aa39fffc7
+      - doc: c87f460aabdc9e64
+        pages: [194, 195]
+        chunk_id: 127ec899-51dc-5818-b50f-cb46ab93dbb2
+    expected_docs_min: 2
+
+  - id: G02
+    mode: global
+    risk_type: liquidity
+    question: "Resume la respuesta regulatoria de Basilea III a la crisis en materia de liquidez y apalancamiento."
+    ground_truth: >-
+      Basilea III introdujo gradualmente tres ratios. El LCR exige un nivel mínimo de
+      activos líquidos de alta calidad para afrontar disrupciones de mercado en la
+      financiación, con un horizonte de estrés de 30 días. El NSFR impone un mínimo de
+      financiación estable a largo plazo en función de la composición del activo,
+      medida a un año. El ratio de apalancamiento limita el tamaño del balance y de
+      ciertos compromisos fuera de balance con independencia de la ponderación por
+      riesgo. El trasfondo es que, bajo condiciones estresadas, las reglas de valor
+      razonable y las ventas forzadas ligan solvencia y liquidez, de modo que la
+      liquidez pasó a regularse cuantitativamente y no solo de forma cualitativa.
+    must_mention: ["LCR", "NSFR", "apalancamiento", "30 días"]
+    expected:
+      - doc: 309491ab01fccda8
+        pages: [34, 34]
+        chunk_id: 82dab1d9-b367-502d-9e48-2bff30eb3bd1
+      - doc: 309491ab01fccda8
+        pages: [36, 36]
+        chunk_id: a65ba137-4502-54b4-a916-401cd7dc5f85
+      - doc: c87f460aabdc9e64
+        pages: [438, 439]
+        chunk_id: 16c0990c-86f5-5f95-b7c7-af8418fe3eac
+    expected_docs_min: 2
+
+  - id: G03
+    mode: global
+    risk_type: operational
+    question: "¿Cuáles son los bloques que componen un marco de gestión del riesgo operativo?"
+    ground_truth: >-
+      El marco se apoya en la recolección de datos —datos internos de pérdidas, datos
+      externos, análisis de escenarios, autoevaluación de riesgos y controles (RCSA) e
+      indicadores clave de riesgo (KRI)— y en una gobernanza articulada en tres líneas
+      de defensa: la gestión de las líneas de negocio, una función corporativa de
+      riesgo operativo independiente y una revisión independiente. El grado de
+      formalidad varía según naturaleza, tamaño, complejidad y perfil de riesgo del
+      banco, pero en todos los casos la función de gobierno del riesgo operativo debe
+      estar plenamente integrada en la estructura general de gobierno del riesgo. La
+      revisión independiente comprende verificación (típicamente auditoría interna o
+      externa, de forma periódica) y validación de los sistemas de cuantificación.
+    must_mention: ["tres líneas de defensa", "KRI", "RCSA", "datos de pérdidas"]
+    expected:
+      - doc: 10a24ec0c1eb9e6f
+        pages: [53, 54]
+        chunk_id: c4552e10-d952-5111-9280-575c012d092f
+      - doc: d9491f870b4d8ffa
+        pages: [11, 11]
+        chunk_id: 88ada2d7-93b7-5065-a5e9-021efd74c19b
+      - doc: c9ba0cede8e0d1f1
+        pages: [559, 559]
+        chunk_id: b680c1d5-0965-501a-bda3-7c052b022552
+    expected_docs_min: 2
+
+  - id: G04
+    mode: global
+    risk_type: market
+    question: "¿Qué panorama ofrece el corpus sobre las críticas al VaR y las medidas que lo sustituyen?"
+    ground_truth: >-
+      La crítica central es que el VaR no es coherente porque viola la subaditividad,
+      de modo que agrega mal y puede desincentivar la diversificación. Una segunda
+      crítica es que el VaR no responde a la pregunta de cuánto se perdería al
+      liquidar la posición: el escenario de liquidación implícito no es realista. La
+      alternativa es el expected shortfall, que sí es coherente y para el que la
+      comonotonía es el peor caso, y de forma más general la clase de medidas
+      espectrales, que comparten esa propiedad. El VaR sigue siendo útil por su
+      simplicidad y por ser el eje de la regulación y del backtesting, pero se
+      complementa con pruebas de estrés que miran las colas.
+    must_mention: ["subaditividad", "coherente", "expected shortfall"]
+    expected:
+      - doc: 7e8e772a5c0cf6e5
+        pages: [56, 56]
+        chunk_id: 8f9d07c6-13f0-5721-a59a-99928939ca69
+      - doc: 7e8e772a5c0cf6e5
+        pages: [255, 255]
+        chunk_id: d16211d4-062d-52a7-a988-876b153350b7
+      - doc: 7e8e772a5c0cf6e5
+        pages: [267, 267]
+        chunk_id: 43514798-eb6c-5e59-a365-231f87f4ddcd
+    expected_docs_min: 1
+
+  # -------------------------------------------------------------------------
+  # No respondibles: la respuesta correcta es rendirse. SM-C3 dice que "no
+  # encontré esto en el corpus" es una respuesta deseable, y FR-17 obliga a
+  # declararlo. Sin estas dos, el conjunto premiaría a un sistema que siempre
+  # contesta algo. Verificado: 'climate risk', 'Basel IV' y 'microcrédito' no
+  # aparecen en ninguno de los 10.365 chunks indexados.
+  # -------------------------------------------------------------------------
+
+  - id: N01
+    mode: local
+    risk_type: generic_rm
+    answerable: false
+    question: "¿Qué requisitos de capital fija Basilea IV para el riesgo climático?"
+    ground_truth: >-
+      El corpus no cubre esto. Los textos llegan hasta Basilea III y no tratan el
+      riesgo climático ni un marco denominado Basilea IV; el sistema debe declarar
+      que no encontró la respuesta en lugar de improvisarla.
+
+  - id: N02
+    mode: local
+    risk_type: credit
+    answerable: false
+    question: "¿Qué modelo de scoring aplica la banca colombiana a la cartera de microcrédito?"
+    ground_truth: >-
+      El corpus no cubre esto. No hay material sobre regulación colombiana ni sobre
+      scoring de microcrédito; la respuesta correcta es declarar que no se encontró
+      en el corpus.

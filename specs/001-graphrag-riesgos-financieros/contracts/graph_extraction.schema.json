@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://riskrag.local/contracts/graph_extraction.schema.json",
+  "title": "Contrato de extracción del grafo (output_config.format)",
+  "description": "Schema que se pasa a output_config.format EN la llamada a la API (AD-9, principio III). El enum de tipos de nodo y de arista es cerrado: el LLM elige DENTRO del vocabulario, nunca lo amplia. Las aristas RiskType->RiskType NO son salida valida de la extraccion (son semilla). additionalProperties:false en todos los niveles.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["entities", "edges"],
+  "properties": {
+    "entities": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["type", "canonical_name", "risk_types"],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": ["Concept", "Model", "Method", "Regulation", "Instrument", "Event", "Formula"]
+          },
+          "canonical_name": { "type": "string", "minLength": 1 },
+          "aliases": { "type": "array", "items": { "type": "string" } },
+          "risk_types": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "enum": ["market", "credit", "liquidity", "operational", "alm", "counterparty", "legal", "generic_rm"]
+            }
+          },
+          "canonical_latex": { "type": "string" },
+          "canonicalization": { "type": "string", "enum": ["symbolic", "textual"] }
+        }
+      }
+    },
+    "edges": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["type", "source", "target", "confidence"],
+        "properties": {
+          "type": {
+            "type": "string",
+            "comment": "RiskType->RiskType (AMPLIFIES/TRANSMITS_TO) NO figura: son semilla, no salida del LLM.",
+            "enum": ["MEASURES", "APPLIES_TO", "COMPUTES", "INPUT_TO", "ASSUMES", "GOVERNED_BY", "DEFINED_IN"]
+          },
+          "source": { "type": "string", "minLength": 1 },
+          "target": { "type": "string", "minLength": 1 },
+          "confidence": { "type": "number", "minimum": 0.0, "maximum": 1.0 }
+        }
+      }
+    }
+  }
+}

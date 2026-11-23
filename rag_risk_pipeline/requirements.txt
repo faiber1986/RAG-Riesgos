@@ -1,0 +1,22 @@
+# --- Extraccion / OCR (requieren CUDA) ---
+mineru>=2.0.3
+olmocr>=0.1.75
+
+# --- Embeddings + Vector DB ---
+FlagEmbedding>=1.2.10        # BAAI/bge-m3
+qdrant-client>=1.9.0
+
+# --- Validacion / chunking ---
+python-Levenshtein>=0.25.0
+jsonschema>=4.21.0
+
+# --- Comparacion simbolica de LaTeX (opcional pero recomendado) ---
+sympy>=1.12
+antlr4-python3-runtime==4.11  # requerido por sympy.parsing.latex
+
+# --- Web app ---
+fastapi>=0.110.0
+uvicorn[standard]>=0.29.0
+python-multipart>=0.0.9      # requerido por FastAPI para uploads
+pyngrok>=7.0.0               # tunel publico desde Colab (opcional)
+qdrant-client[fastembed]>=1.9.0  # incluye modo local ":memory:"/on-disk sin servidor

@@ -1,0 +1,131 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://riskrag.local/schemas/chunk_metadata.schema.json",
+  "title": "RiskRAG Chunk Metadata",
+  "description": "Esquema estricto para cada chunk insertado en la base vectorial, TRAS la etapa classify. El aislamiento es por CONTENIDO: risk_types[] se infiere del texto (bge-m3 zero-shot, AD-16), no de la carpeta del libro (FR-22). additionalProperties=false impide contaminacion de payload no controlado.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "chunk_id",
+    "doc_id",
+    "source_file",
+    "risk_types",
+    "primary_risk_type",
+    "source_type",
+    "math_intensity",
+    "text",
+    "token_count",
+    "page_start",
+    "page_end",
+    "section_path",
+    "latex_density",
+    "validation"
+  ],
+  "properties": {
+    "chunk_id": {
+      "type": "string",
+      "description": "UUID determinista del chunk (hash de doc_id + indice de chunk).",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "doc_id": {
+      "type": "string",
+      "description": "Identificador estable del documento padre (hash del PDF fuente).",
+      "minLength": 8
+    },
+    "source_file": {
+      "type": "string",
+      "description": "Nombre del PDF original.",
+      "minLength": 1
+    },
+    "risk_types": {
+      "type": "array",
+      "description": "Tipos de riesgo que el CONTENIDO del chunk cubre (cardinalidad >=1). Inferidos por similitud coseno bge-m3 zero-shot (AD-16). AISLAMIENTO PRIMARIO: la pertenencia a conjunto se indexa en Qdrant con MatchAny (FR-22, FR-11).",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": ["market", "credit", "liquidity", "operational", "alm", "counterparty", "legal", "generic_rm"]
+      }
+    },
+    "primary_risk_type": {
+      "type": "string",
+      "description": "El tipo dominante del chunk (mayor similitud). Debe estar contenido en risk_types.",
+      "enum": ["market", "credit", "liquidity", "operational", "alm", "counterparty", "legal", "generic_rm"]
+    },
+    "source_type": {
+      "type": "string",
+      "description": "Origen y jerarquia del documento. Usar para ponderar autoridad en el retrieval.",
+      "enum": ["regulation", "academic_paper", "technical_doc", "textbook", "corporate_report"]
+    },
+    "math_intensity": {
+      "type": "string",
+      "description": "Densidad matematica del CHUNK (no del documento). Calculada dinamicamente por latex_density.",
+      "enum": ["high", "medium", "low"]
+    },
+    "text": {
+      "type": "string",
+      "description": "Contenido Markdown del chunk, con LaTeX inline ($...$) y block ($$...$$) preservado.",
+      "minLength": 1
+    },
+    "token_count": {
+      "type": "integer",
+      "description": "Numero de tokens del chunk segun el tokenizer de embedding.",
+      "minimum": 1
+    },
+    "page_start": { "type": "integer", "minimum": 1 },
+    "page_end": { "type": "integer", "minimum": 1 },
+    "section_path": {
+      "type": "array",
+      "description": "Ruta jerarquica de encabezados heredada (ej. ['Cap 3 Market Risk','3.2 VaR Parametrico']).",
+      "items": { "type": "string" }
+    },
+    "latex_density": {
+      "type": "number",
+      "description": "Fraccion de caracteres del chunk que pertenecen a expresiones LaTeX (0.0-1.0). Base del calculo de math_intensity.",
+      "minimum": 0.0,
+      "maximum": 1.0
+    },
+    "n_equations": {
+      "type": "integer",
+      "description": "Numero de expresiones LaTeX (inline + block) en el chunk.",
+      "minimum": 0
+    },
+    "has_table": {
+      "type": "boolean",
+      "description": "Verdadero si el chunk contiene una tabla (HTML o markdown pipe)."
+    },
+    "validation": {
+      "type": "object",
+      "description": "Resultado de la validacion cruzada MinerU vs olmOCR a nivel del bloque de origen.",
+      "additionalProperties": false,
+      "required": ["status", "text_similarity", "math_status"],
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": ["passed", "flagged_manual_review", "not_validated"]
+        },
+        "text_similarity": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 1.0,
+          "description": "Similitud de texto normalizado (Levenshtein ratio) vs olmOCR."
+        },
+        "math_status": {
+          "type": "string",
+          "enum": ["match", "mismatch", "n_a"],
+          "description": "Resultado de comparacion ESTRUCTURAL de LaTeX (no Levenshtein crudo)."
+        },
+        "olmocr_model": { "type": "string" }
+      }
+    },
+    "lang": {
+      "type": "string",
+      "description": "Idioma dominante del chunk (ISO 639-1).",
+      "enum": ["es", "en"]
+    },
+    "ingested_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

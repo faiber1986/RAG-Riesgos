@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://riskrag.local/schemas/chunk_partial.schema.json",
+  "title": "RiskRAG Chunk Parcial (post-chunking, pre-classify)",
+  "description": "Contrato progresivo (AD-3, principio IV): la salida de la etapa chunking NO tiene risk_types todavia; esos los mint la etapa classify. Validar un chunk sin clasificar contra este schema evita fingir que ya tiene tipo. additionalProperties=false.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "chunk_id",
+    "doc_id",
+    "source_file",
+    "source_type",
+    "math_intensity",
+    "text",
+    "token_count",
+    "page_start",
+    "page_end",
+    "section_path",
+    "latex_density",
+    "validation"
+  ],
+  "properties": {
+    "chunk_id": {
+      "type": "string",
+      "description": "UUID determinista del chunk (uuid5 de doc_id::indice).",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "doc_id": { "type": "string", "minLength": 8 },
+    "source_file": { "type": "string", "minLength": 1 },
+    "source_type": {
+      "type": "string",
+      "enum": ["regulation", "academic_paper", "technical_doc", "textbook", "corporate_report"]
+    },
+    "math_intensity": {
+      "type": "string",
+      "enum": ["high", "medium", "low"]
+    },
+    "text": { "type": "string", "minLength": 1 },
+    "token_count": { "type": "integer", "minimum": 1 },
+    "page_start": { "type": "integer", "minimum": 1 },
+    "page_end": { "type": "integer", "minimum": 1 },
+    "section_path": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "latex_density": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+    "n_equations": { "type": "integer", "minimum": 0 },
+    "has_table": { "type": "boolean" },
+    "validation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "text_similarity", "math_status"],
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": ["passed", "flagged_manual_review", "not_validated"]
+        },
+        "text_similarity": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+        "math_status": {
+          "type": "string",
+          "enum": ["match", "mismatch", "n_a"]
+        },
+        "olmocr_model": { "type": "string" }
+      }
+    },
+    "lang": { "type": "string", "enum": ["es", "en"] },
+    "ingested_at": { "type": "string", "format": "date-time" }
+  }
+}

@@ -1,0 +1,44 @@
+# Prototipos para el clasificador zero-shot de risk_types (AD-16, FR-22).
+# classify.py (T021) embebe cada prototipo con bge-m3 y asigna a un chunk todos
+# los tipos cuya similitud coseno con el texto supere `threshold`. CERO llamadas
+# a la API: reutiliza el modelo de embedding ya cargado para Qdrant.
+#
+# primary_risk_type = el de mayor similitud. Si ninguno supera el umbral, el
+# chunk cae a generic_rm (no es un default silencioso: es la clase residual
+# explícita de la taxonomía, y SM-8 vigila que no sea >40% del corpus).
+
+# Selección RELATIVA (no umbral absoluto): bge-m3 da coseno alto entre textos
+# cualesquiera, así que un umbral fijo etiqueta cada chunk con los 8 tipos.
+# - similarity_floor: por debajo, el chunk no se parece a ningún tipo -> generic_rm.
+# - margin: se toma el tipo dominante y los que estén a <= margin del máximo.
+# Calibrado contra los 58 chunks reales de Merton (CHK006, 2026-07-13).
+similarity_floor: 0.35
+margin: 0.02
+
+# Múltiples frases por tipo: el prototipo es el promedio de sus embeddings, para
+# no anclar la clase a una sola redacción. Bilingüe (corpus EN, consultas ES).
+prototypes:
+  market:
+    - "Market risk: losses from movements in prices, interest rates, FX and volatility. Value at Risk, expected shortfall, GARCH volatility."
+    - "Riesgo de mercado: pérdidas por variaciones de precios, tipos de interés y tipo de cambio. VaR, déficit esperado, sensibilidades."
+  credit:
+    - "Credit risk: probability of default, loss given default, exposure at default, credit migration, expected loss, structural models of default."
+    - "Riesgo de crédito: probabilidad de incumplimiento, severidad, exposición, migración de calificación, pérdida esperada."
+  liquidity:
+    - "Liquidity risk: funding and market liquidity, liquidity coverage ratio, net stable funding, cash flow gaps, fire sales, funding spirals."
+    - "Riesgo de liquidez: liquidez de financiación y de mercado, LCR, NSFR, descalces de flujos de caja, ventas forzadas."
+  operational:
+    - "Operational risk: losses from failed processes, people, systems, external events, fraud, business disruption, loss distribution approach."
+    - "Riesgo operativo: pérdidas por procesos, personas, sistemas o eventos externos; fraude, interrupción del negocio."
+  alm:
+    - "Asset and liability management: interest rate risk in the banking book, duration and convexity of the balance sheet, repricing gaps, net interest income."
+    - "Gestión de activos y pasivos (ALM): riesgo de tipo de interés del balance, duración y convexidad, brechas de repreciación."
+  counterparty:
+    - "Counterparty credit risk: exposure of derivatives, potential future exposure, credit valuation adjustment, wrong-way risk, netting, collateral, SA-CCR."
+    - "Riesgo de contraparte: exposición de derivados, exposición futura potencial, CVA, wrong-way risk, netting, colateral."
+  legal:
+    - "Legal and conduct risk: enforceability of contracts, litigation, regulatory sanctions, misconduct, compliance failures."
+    - "Riesgo legal y de conducta: exigibilidad de contratos, litigios, sanciones regulatorias, mala conducta, incumplimiento normativo."
+  generic_rm:
+    - "General risk management: enterprise risk governance, risk appetite, capital adequacy, stress testing frameworks, three lines of defence."
+    - "Gestión de riesgos general: gobierno del riesgo, apetito de riesgo, adecuación de capital, pruebas de estrés, marcos regulatorios."

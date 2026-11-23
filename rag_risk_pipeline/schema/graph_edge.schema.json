@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://riskrag.local/schemas/graph_edge.schema.json",
+  "title": "Arista del grafo con procedencia obligatoria",
+  "description": "Valida una arista persistida. Principio II (NON-NEGOTIABLE): TODA arista lleva chunk_id y doc_id no nulos. Las aristas extraidas por el LLM llevan confidence; las semilla (RiskType->RiskType) llevan mechanism+source y procedencia sentinela (doc_id='seed'). Las aristas RiskType->RiskType NO son salida del LLM: son semilla (principio III). additionalProperties=false.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["type", "source", "target", "chunk_id", "doc_id"],
+  "properties": {
+    "type": {
+      "type": "string",
+      "enum": [
+        "MEASURES", "APPLIES_TO", "COMPUTES", "INPUT_TO", "ASSUMES", "GOVERNED_BY", "DEFINED_IN",
+        "AMPLIFIES", "TRANSMITS_TO"
+      ]
+    },
+    "source": { "type": "string", "minLength": 1 },
+    "target": { "type": "string", "minLength": 1 },
+    "chunk_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Procedencia. Extraida: uuid5 del chunk. Semilla: 'seed::<hash>'. Nunca nulo (principio II)."
+    },
+    "doc_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Documento de origen. Semilla: 'seed'. Nunca nulo (principio II)."
+    },
+    "confidence": {
+      "type": "number",
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "description": "Solo en aristas extraidas por el LLM."
+    },
+    "mechanism": {
+      "type": "string",
+      "description": "Solo en aristas semilla cruzadas (p.ej. margin_spiral, fire_sale)."
+    },
+    "source_ref": {
+      "type": "string",
+      "description": "Fuente bibliografica de una arista semilla (se muestra como procedencia legible en vez de pagina)."
+    },
+    "seeded": { "type": "boolean" }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "type": { "enum": ["AMPLIFIES", "TRANSMITS_TO"] } } },
+      "then": { "required": ["mechanism", "source_ref"] }
+    }
+  ]
+}
