@@ -77,13 +77,15 @@ spec:
             - containerPort: 7687
               name: bolt
           env:
-            - name: NEO4J_PASSWORD
+            # No usar prefijo NEO4J_* para variables auxiliares: el entrypoint de Neo4j
+            # traduce cualquier variable NEO4J_* (salvo NEO4J_AUTH/NEO4J_PLUGINS) a neo4j.conf.
+            - name: DB_PASSWORD
               valueFrom:
                 secretKeyRef:
                   name: riskrag-secrets
                   key: NEO4J_PASSWORD
             - name: NEO4J_AUTH
-              value: "neo4j/$(NEO4J_PASSWORD)"
+              value: "neo4j/$(DB_PASSWORD)"
             - name: NEO4J_PLUGINS
               value: '["graph-data-science"]'
             - name: NEO4J_dbms_security_procedures_unrestricted
