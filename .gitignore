@@ -39,3 +39,12 @@ rag_pipeline_code.zip
 /ingest_*.ps1
 
 Libros Riesgo/
+
+# Terraform binaries, local states y variables locales (el lock .terraform.lock.hcl sí se versiona)
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+crash.log
+
