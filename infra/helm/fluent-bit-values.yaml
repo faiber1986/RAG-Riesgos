@@ -56,7 +56,6 @@ config:
     [OUTPUT]
         Name stackdriver
         Match kube.*
-        google_service_credentials false
         resource k8s_container
         k8s_cluster_name riskrag-prod-gke
         k8s_cluster_location us-central1-a

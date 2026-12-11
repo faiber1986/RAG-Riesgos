@@ -71,7 +71,7 @@ spec:
               mountPath: /qdrant/storage
       containers:
         - name: qdrant
-          image: qdrant/qdrant:v1.12.4
+          image: qdrant/qdrant:latest
           ports:
             - containerPort: 6333
               name: http

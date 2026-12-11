@@ -16,13 +16,17 @@ RUN apt-get update \
 
 COPY requirements-local.txt .
 
-# 1) Instalar torch CPU-only explícitamente antes de FlagEmbedding para evitar arrastrar CUDA.
-# 2) Instalar dependencias de la aplicación en /install para copiarlas limpias a runtime.
-RUN pip install --no-cache-dir --prefix=/install \
+# 1) Crear virtualenv aislado en /opt/venv para que el segundo `pip install` vea
+#    `torch+cpu` ya satisfecho y NO descargue 2.6 GB de ruedas NVIDIA CUDA desde PyPI.
+# 2) Copiar /opt/venv limpio a la etapa runtime (sin gcc ni build-essential).
+RUN python -m venv /opt/venv \
+    && /opt/venv/bin/pip install --no-cache-dir \
         --index-url https://download.pytorch.org/whl/cpu \
         "torch>=2.2.0" \
     && grep -vE '^\s*(pytest|#)' requirements-local.txt > requirements-runtime.txt \
-    && pip install --no-cache-dir --prefix=/install -r requirements-runtime.txt
+    && /opt/venv/bin/pip install --no-cache-dir \
+        --extra-index-url https://download.pytorch.org/whl/cpu \
+        -r requirements-runtime.txt
 
 
 FROM python:3.12-slim-bookworm AS runtime
@@ -31,6 +35,7 @@ ARG APP_VERSION=dev
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
+    PATH="/opt/venv/bin:${PATH}" \
     APP_VERSION=${APP_VERSION} \
     PYTHONPATH=/app/rag_risk_pipeline \
     HF_HOME=/data/hf_cache \
@@ -41,7 +46,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     LLM_SYNTH_PROVIDER=gemini \
     LLM_SYNTH_MODEL=gemini-2.5-flash
 
-COPY --from=build /install /usr/local
+COPY --from=build /opt/venv /opt/venv
 
 WORKDIR /app
 

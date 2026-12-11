@@ -32,6 +32,9 @@ spec:
       labels:
         app: neo4j
     spec:
+      # Evita que K8s inyecte variables NEO4J_PORT_7687_TCP_* del Service `neo4j`,
+      # que el entrypoint oficial de Neo4j interpreta como ajustes inválidos de neo4j.conf.
+      enableServiceLinks: false
       initContainers:
         - name: hydrate-neo4j-seed
           image: google/cloud-sdk:slim

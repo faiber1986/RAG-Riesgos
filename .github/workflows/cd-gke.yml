@@ -14,6 +14,10 @@ permissions:
   contents: read
   id-token: write # Requerido para Workload Identity Federation (OIDC sin llaves JSON)
 
+concurrency:
+  group: cd-gke-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   deploy-gke:
     name: Deploy to GKE Zonal Cluster (us-central1-a)
