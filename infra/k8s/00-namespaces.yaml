@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: riskrag
+  labels:
+    app.kubernetes.io/part-of: riskrag
+    course: estud-ia-cloud
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: monitoring
+  labels:
+    app.kubernetes.io/part-of: riskrag-observability
+    course: estud-ia-cloud

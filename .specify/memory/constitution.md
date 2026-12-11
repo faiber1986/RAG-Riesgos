@@ -101,8 +101,20 @@ Ningún lote se envía a la Batch API sin proyectar su coste y obtener confirmac
 - **Anticorrupción.** `langchain*` y `ragas` solo pueden importarse desde `eval/`.
   El resto del sistema llama a Claude por su SDK oficial (AD-12).
 - **Configuración única.** Un solo objeto `Settings` en `domain/config.py` lee
-  `.env`. Ningún otro módulo lee `os.environ`. La clave de API nunca se registra
-  en logs ni se serializa (AD-14).
+  `.env`. Ningún otro módulo lee `os.environ` para credenciales o endpoints de
+  proveedores/stores. La clave de API nunca se registra en logs ni se serializa,
+  ni se copia jamás un `.env` dentro de una imagen Docker (AD-14).
+- **Observabilidad desacoplada en bordes.** Los endpoints operativos HTTP
+  (`/healthz`, `/readyz`, `/metrics`) viven exclusivamente en `webapp/` y la
+  emisión de trazas JSON a `stdout` + métricas Prometheus vive detrás del puerto
+  `Tracer` sin introducir SDKs de telemetría ni infraestructura en `domain/` (AD-1).
+- **FinOps e Infraestructura Declarativa.** Todo recurso cloud en GCP se declara
+  en Terraform modular con estado remoto bloqueado en GCS, autenticación OIDC sin
+  llaves estáticas en GitHub, cómputo acotado a 1 clúster GKE Standard Zonal
+  (`e2-standard-4` Spot, `max_node_count = 1`) e hidratación de datos por
+  snapshots (sin re-ejecutar ingesta GPU/LLM en la nube), garantizando un techo
+  duro facturable `< $20 USD` (`$0` bajo Free Trial) y destrucción reproducible
+  (`terraform destroy`).
 - **Escritura idempotente.** Toda escritura al grafo es `MERGE` sobre clave de
   negocio; ninguna unidad emite `CREATE` (AD-8). Reingerir un Documento deja el
   Grafo idéntico.
@@ -146,10 +158,19 @@ señal de que el diseño necesita revisión, no de que el principio sobra.
 - La complejidad se justifica o se elimina. El diseño más simple que satisface los
   cinco principios gana.
 
-**Versión**: 1.0.1 | **Ratificada**: 2026-07-11 | **Última enmienda**: 2026-07-12
+**Versión**: 1.1.0 | **Ratificada**: 2026-07-11 | **Última enmienda**: 2026-12-10
 
 > Enmienda 1.0.1 (2026-07-12): §Stack corrige Neo4j `2026.06`→`2026.05` (+ GDS
 > `2026.05.0`). **Motivo:** el tag `2026.06` no existe en el registro; la última
 > versión calendario publicada es `2026.05`. **Fuente:** verificación empírica
 > de U2 (`docker compose up` + bootstrap AD-15, GDS operativo, `gds.leiden` en
 > Community). **Propagación:** docs/architecture.md, plan.md, tasks.md, research.md.
+>
+> Enmienda 1.1.0 (2026-12-10): §Restricciones añade invariantes MLOps/Cloud para
+> `002-gcp-mlops-deployment`: (1) prohibición de `.env` en capas Docker,
+> (2) observabilidad (`/healthz`, `/readyz`, `/metrics`, logs JSON para Fluent Bit
+> y métricas Prometheus) confinada a `webapp/` y adaptadores del puerto `Tracer`
+> preservando `domain/` puro (AD-1), y (3) techo FinOps `< $20 USD` mediante
+> Terraform modular con backend GCS, OIDC, GKE Zonal Spot e hidratación de
+> snapshots offline (Principio V extendido a nube). **Propagación:**
+> `specs/002-gcp-mlops-deployment/*`.

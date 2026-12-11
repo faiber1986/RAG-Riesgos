@@ -1,0 +1,109 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: qdrant
+  namespace: riskrag
+  labels:
+    app: qdrant
+spec:
+  ports:
+    - name: http
+      port: 6333
+      targetPort: 6333
+    - name: grpc
+      port: 6334
+      targetPort: 6334
+  selector:
+    app: qdrant
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: qdrant
+  namespace: riskrag
+spec:
+  serviceName: qdrant
+  replicas: 1
+  selector:
+    matchLabels:
+      app: qdrant
+  template:
+    metadata:
+      labels:
+        app: qdrant
+      # Anotaciones de descubrimiento pull para Prometheus (Estud-IA Semana 4 · Sesión 8).
+      # Qdrant expone métricas nativas en :6333/metrics sin requerir sidecar adicional.
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "6333"
+        prometheus.io/path: "/metrics"
+    spec:
+      initContainers:
+        - name: hydrate-qdrant-seed
+          image: google/cloud-sdk:slim
+          env:
+            - name: SEED_BUCKET_URI
+              valueFrom:
+                configMapKeyRef:
+                  name: riskrag-config
+                  key: SEED_BUCKET_URI
+          command:
+            - /bin/sh
+            - -c
+            - |
+              set -e
+              if [ -d "/qdrant/storage/collections/riskrag" ]; then
+                echo "[seed] PVC de Qdrant ya contiene la colección riskrag; omitiendo descarga."
+                exit 0
+              fi
+              echo "[seed] Comprobando snapshot en ${SEED_BUCKET_URI}/qdrant_seed.tar.gz ..."
+              if gsutil -q stat "${SEED_BUCKET_URI}/qdrant_seed.tar.gz"; then
+                gsutil cp "${SEED_BUCKET_URI}/qdrant_seed.tar.gz" /tmp/qdrant_seed.tar.gz
+                mkdir -p /qdrant/storage
+                tar -xzf /tmp/qdrant_seed.tar.gz -C /qdrant/storage
+                rm -f /tmp/qdrant_seed.tar.gz
+                echo "[seed] Qdrant hidratado correctamente."
+              else
+                echo "[seed] Aviso: no se halló snapshot en GCS; arrancando Qdrant limpio."
+              fi
+          volumeMounts:
+            - name: qdrant-storage
+              mountPath: /qdrant/storage
+      containers:
+        - name: qdrant
+          image: qdrant/qdrant:v1.12.4
+          ports:
+            - containerPort: 6333
+              name: http
+            - containerPort: 6334
+              name: grpc
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "512Mi"
+            limits:
+              cpu: "1000m"
+              memory: "1280Mi"
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: 6333
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /livez
+              port: 6333
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          volumeMounts:
+            - name: qdrant-storage
+              mountPath: /qdrant/storage
+  volumeClaimTemplates:
+    - metadata:
+        name: qdrant-storage
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 8Gi

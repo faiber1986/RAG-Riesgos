@@ -1,0 +1,89 @@
+name: CD — Build, Push Artifact Registry & Deploy to GKE
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["main"]
+    paths:
+      - "rag_risk_pipeline/**"
+      - "Dockerfile"
+      - "requirements-local.txt"
+      - "infra/k8s/**"
+
+permissions:
+  contents: read
+  id-token: write # Requerido para Workload Identity Federation (OIDC sin llaves JSON)
+
+jobs:
+  deploy-gke:
+    name: Deploy to GKE Zonal Cluster (us-central1-a)
+    # Solo se ejecuta cuando las variables de repositorio GCP_* ya fueron configuradas tras crear la cuenta GCP.
+    if: ${{ vars.GCP_PROJECT_ID != '' && vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' }}
+    runs-on: ubuntu-latest
+    env:
+      PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+      REGION: us-central1
+      ZONE: us-central1-a
+      CLUSTER_NAME: riskrag-prod-gke
+      AR_REPO: riskrag-prod-repo
+      SHORT_SHA: sha-${{ github.sha }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud via OIDC
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+
+      - name: Set up Cloud SDK & GKE auth plugin
+        uses: google-github-actions/setup-gcloud@v2
+        with:
+          install_components: "gke-gcloud-auth-plugin,kubectl"
+
+      - name: Configure Docker for Artifact Registry
+        run: gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and Push CPU-only image to Artifact Registry
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/${{ env.AR_REPO }}/riskrag-webapp:${{ env.SHORT_SHA }}
+            ${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/${{ env.AR_REPO }}/riskrag-webapp:latest
+          build-args: |
+            APP_VERSION=${{ env.SHORT_SHA }}
+          cache-from: type=gha,scope=riskrag-cpu
+          cache-to: type=gha,scope=riskrag-cpu,mode=max
+
+      - name: Get GKE Cluster Credentials
+        uses: google-github-actions/get-gke-credentials@v2
+        with:
+          cluster_name: ${{ env.CLUSTER_NAME }}
+          location: ${{ env.ZONE }}
+
+      - name: Apply Base Manifests & Update Deployment Image
+        run: |
+          sed -i "s/REPLACE_PROJECT_ID/${PROJECT_ID}/g" infra/k8s/01-configmap.yaml infra/k8s/05-webapp-deployment.yaml
+          kubectl apply -f infra/k8s/00-namespaces.yaml
+          kubectl apply -f infra/k8s/01-configmap.yaml
+          kubectl apply -f infra/k8s/03-qdrant-statefulset.yaml
+          kubectl apply -f infra/k8s/04-neo4j-statefulset.yaml
+          kubectl apply -f infra/k8s/05-webapp-deployment.yaml
+          kubectl -n riskrag set image deployment/riskrag-webapp \
+            webapp="${REGION}-docker.pkg.dev/${PROJECT_ID}/${AR_REPO}/riskrag-webapp:${SHORT_SHA}"
+          kubectl -n riskrag set env deployment/riskrag-webapp APP_VERSION="${SHORT_SHA}"
+
+      - name: Verify Rollout & Smoke Test (Auto-Rollback on Failure)
+        run: |
+          if ! kubectl -n riskrag rollout status deployment/riskrag-webapp --timeout=240s; then
+            echo "::error::El rollout falló o excedió el criterio de parada. Ejecutando rollback automático..."
+            kubectl -n riskrag rollout undo deployment/riskrag-webapp
+            exit 1
+          fi
+          kubectl -n riskrag get pods,svc -o wide

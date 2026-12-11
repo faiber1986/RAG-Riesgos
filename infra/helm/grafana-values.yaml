@@ -1,0 +1,35 @@
+# Configuración de Grafana con Helm (alineada con Estud-IA Semana 4 · Sesión 8).
+# Instalación:
+#   helm upgrade --install grafana grafana/grafana \
+#     --namespace monitoring -f infra/helm/grafana-values.yaml
+
+adminUser: admin
+# En producción sobreescribir con: --set adminPassword="<PASSWORD>" o Secret de K8s.
+
+service:
+  type: ClusterIP
+  port: 80
+
+persistence:
+  enabled: true
+  size: 2Gi
+
+resources:
+  requests:
+    cpu: "100m"
+    memory: "192Mi"
+  limits:
+    cpu: "400m"
+    memory: "512Mi"
+
+datasources:
+  datasources.yaml:
+    apiVersion: 1
+    datasources:
+      - name: Prometheus
+        type: prometheus
+        access: proxy
+        url: http://prometheus-server.monitoring.svc.cluster.local:80
+        isDefault: true
+        jsonData:
+          timeInterval: 30s

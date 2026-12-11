@@ -1,0 +1,90 @@
+{
+  "title": "RiskRAG — Observabilidad MLOps & Kubernetes",
+  "uid": "riskrag-mlops-002",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": { "from": "now-1h", "to": "now" },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Pods Recolectados (WebApp + Qdrant)",
+      "gridPos": { "h": 5, "w": 6, "x": 0, "y": 0 },
+      "targets": [
+        {
+          "expr": "count(up{kubernetes_namespace=\"riskrag\"} == 1)",
+          "legendFormat": "Targets UP"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Salud Dependencias (Qdrant & Neo4j)",
+      "gridPos": { "h": 5, "w": 6, "x": 6, "y": 0 },
+      "targets": [
+        {
+          "expr": "riskrag_dependency_up",
+          "legendFormat": "{{store}}"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Tasa de Consultas RAG por Tipo de Riesgo y Modo (req/s)",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "targets": [
+        {
+          "expr": "sum by (mode, risk_type, answerable) (rate(riskrag_queries_total[5m]))",
+          "legendFormat": "{{mode}} · {{risk_type}} (ans={{answerable}})"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Latencia p95 End-to-End de Consultas RAG + Gemini (s)",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 5 },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum by (le, mode) (rate(riskrag_query_latency_seconds_bucket[5m])))",
+          "legendFormat": "p95 {{mode}}"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Confianza Media del Agente ReAct vs Iteraciones",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "targets": [
+        {
+          "expr": "rate(riskrag_agent_confidence_sum[5m]) / clamp_min(rate(riskrag_agent_confidence_count[5m]), 1e-9)",
+          "legendFormat": "Confianza media ({{answerable}})"
+        },
+        {
+          "expr": "rate(riskrag_agent_iterations_sum[5m]) / clamp_min(rate(riskrag_agent_iterations_count[5m]), 1e-9)",
+          "legendFormat": "Saltos medios ReAct"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Comparativa Servicio 2: Vectores y Peticiones REST en Qdrant",
+      "gridPos": { "h": 7, "w": 24, "x": 0, "y": 16 },
+      "targets": [
+        {
+          "expr": "collections_vector_total",
+          "legendFormat": "Vectores indexados en Qdrant"
+        },
+        {
+          "expr": "rate(rest_responses_total[5m])",
+          "legendFormat": "Qdrant REST req/s ({{status}})"
+        }
+      ]
+    }
+  ]
+}

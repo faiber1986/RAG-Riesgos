@@ -32,6 +32,8 @@ _CROSS = None
 _GLOBAL = None
 _SYNTH = None
 _AGENT = None
+_QDRANT_PROBE = None
+_NEO4J_PROBE = None
 
 
 def _fragments_json(result) -> list[dict]:
@@ -184,17 +186,25 @@ def _build():
     # ni un proveedor nuevo ni una clave nueva. Comparte la caché, así que una
     # decisión ya tomada sobre la misma pregunta no se vuelve a facturar.
     from agent.factory import build_agent
+    from agent.trace import build_tracer
     from adapters.llm.chat import build_chat
+    from webapp.telemetry import METRICS, PrometheusMetricsTracer
 
     synth_settings = settings.for_synthesis()
+    METRICS.build_info.set(
+        1.0,
+        version=settings.app_version,
+        synth_provider=synth_settings.provider.name,
+    )
     try:
         agent_chat = build_chat(synth_settings)
         agent_model = synth_settings.model_for_synthesis()
     except Exception:                                  # noqa: BLE001
         # Sin proveedor: el agente sigue en pie con la política determinista.
         agent_chat, agent_model = None, ""
+    tracer = build_tracer(extra_tracers=(PrometheusMetricsTracer(METRICS),))
     agent = build_agent(router, local, cross, glob, synth, chat=agent_chat,
-                        model=agent_model, cache=cache)
+                        model=agent_model, cache=cache, tracer=tracer)
     return (router, local, cross, glob, synth, agent)
 
 
@@ -203,6 +213,12 @@ def set_components(router, local, cross=None, glob=None, synth=None, agent=None)
     global _ROUTER, _RETRIEVER, _CROSS, _GLOBAL, _SYNTH, _AGENT
     _ROUTER, _RETRIEVER, _CROSS, _GLOBAL, _SYNTH = router, local, cross, glob, synth
     _AGENT = agent
+
+
+def set_readiness_probes(qdrant_probe=None, neo4j_probe=None) -> None:
+    """Inyección de sondas de conectividad para tests unitarios de `/readyz`."""
+    global _QDRANT_PROBE, _NEO4J_PROBE
+    _QDRANT_PROBE, _NEO4J_PROBE = qdrant_probe, neo4j_probe
 
 
 def _corpus_stats() -> dict:
@@ -230,7 +246,55 @@ def _corpus_stats() -> dict:
 
 def _register_routes(app):
     import asyncio
-    from fastapi.responses import HTMLResponse, JSONResponse
+    import time
+    from fastapi import Request
+    from fastapi.responses import HTMLResponse, JSONResponse, Response
+    from domain.config import Settings
+    from webapp.telemetry import METRICS, PROMETHEUS_CONTENT_TYPE, check_readiness
+
+    _KNOWN_PATHS = {"/", "/api/query", "/api/stats", "/healthz", "/health", "/readyz", "/metrics"}
+
+    @app.middleware("http")
+    async def _prometheus_http_middleware(request: Request, call_next):
+        started = time.perf_counter()
+        raw_path = request.url.path
+        norm_path = raw_path if raw_path in _KNOWN_PATHS else "/other"
+        response = await call_next(request)
+        if norm_path != "/metrics":
+            METRICS.record_http(
+                request.method,
+                norm_path,
+                response.status_code,
+                time.perf_counter() - started,
+            )
+        return response
+
+    @app.get("/healthz")
+    @app.get("/health")
+    async def healthz():
+        s = Settings.load()
+        synth_prov = s.synth_provider_name or s.provider.name
+        METRICS.build_info.set(1.0, version=s.app_version, synth_provider=synth_prov)
+        return JSONResponse({
+            "status": "ok",
+            "service": "riskrag-webapp",
+            "version": s.app_version,
+            "synth_provider": synth_prov,
+        })
+
+    @app.get("/readyz")
+    async def readyz():
+        code, body = await asyncio.to_thread(
+            check_readiness, _QDRANT_PROBE, _NEO4J_PROBE, METRICS
+        )
+        return JSONResponse(body, status_code=code)
+
+    @app.get("/metrics")
+    async def metrics_endpoint():
+        s = Settings.load()
+        synth_prov = s.synth_provider_name or s.provider.name
+        METRICS.build_info.set(1.0, version=s.app_version, synth_provider=synth_prov)
+        return Response(content=METRICS.render_prometheus(), media_type=PROMETHEUS_CONTENT_TYPE)
 
     @app.post("/api/query")
     async def api_query(payload: dict):
@@ -246,8 +310,17 @@ def _register_routes(app):
         if _AGENT is not None and payload.get("agent", True):
             res = await asyncio.to_thread(answer_query_agentic, q, cross, _AGENT)
         else:
+            t0 = time.perf_counter()
             res = await asyncio.to_thread(
                 answer_query, q, cross, _ROUTER, _RETRIEVER, _CROSS, _GLOBAL, _SYNTH
+            )
+            METRICS.record_query_run(
+                mode=str(res.get("mode") or "local"),
+                risk_type=str(res.get("inferred_risk_type") or "unknown"),
+                answerable=bool(res.get("answerable")),
+                cross_risk=cross,
+                latency_seconds=time.perf_counter() - t0,
+                fragments_count=len(res.get("fragments") or []),
             )
         return JSONResponse(res)
 

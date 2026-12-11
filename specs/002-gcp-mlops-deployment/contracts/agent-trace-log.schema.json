@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "RiskRAGAgentTraceStdoutEvent",
+  "description": "Evento JSON de una línea emitido por stdout para recolección con Fluent Bit y Google Cloud Logging.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "event",
+    "severity",
+    "service",
+    "version",
+    "run_id",
+    "ts",
+    "cross_risk_allowed",
+    "answerable",
+    "modes_used",
+    "iterations",
+    "total_latency_ms"
+  ],
+  "properties": {
+    "event": { "const": "riskrag_agent_trace" },
+    "severity": { "type": "string", "enum": ["INFO", "WARNING"] },
+    "service": { "const": "riskrag-webapp" },
+    "version": { "type": "string" },
+    "run_id": { "type": "string" },
+    "ts": { "type": "string" },
+    "question": { "type": "string" },
+    "cross_risk_allowed": { "type": "boolean" },
+    "answerable": { "type": ["boolean", "null"] },
+    "mode": { "type": ["string", "null"] },
+    "modes_used": { "type": "array", "items": { "type": "string" } },
+    "inferred_risk_type": { "type": ["string", "null"] },
+    "decomposed": { "type": "boolean" },
+    "sub_questions": { "type": "array", "items": { "type": "string" } },
+    "iterations": { "type": "integer", "minimum": 0 },
+    "confidence": { "type": ["number", "null"] },
+    "exhausted": { "type": "boolean" },
+    "synthesized": { "type": "boolean" },
+    "fragments_returned": { "type": "integer", "minimum": 0 },
+    "steps": { "type": "array" },
+    "total_latency_ms": { "type": "number", "minimum": 0 }
+  }
+}

@@ -41,10 +41,12 @@ langgraph>=0.2.0
 # para `run_eval.py --judge`. La parte determinista de la evaluación —y todo el
 # resto del sistema— funciona sin instalar nada de eso.
 
-# --- Web app ---
+# --- Web app & Observabilidad (Feature 002 · Prometheus) ---
 fastapi>=0.110.0
 uvicorn[standard]>=0.29.0
 python-multipart>=0.0.9
+prometheus-client>=0.20.0
 
-# --- Tests ---
+# --- Tests & Cobertura SonarCloud ---
 pytest>=8.0.0
+pytest-cov>=5.0.0

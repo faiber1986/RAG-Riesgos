@@ -1,0 +1,119 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: riskrag-model-cache
+  namespace: riskrag
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 6Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: riskrag-webapp
+  namespace: riskrag
+  labels:
+    app: riskrag-webapp
+spec:
+  replicas: 1
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: riskrag-webapp
+  template:
+    metadata:
+      labels:
+        app: riskrag-webapp
+      # Recolección automática por anotaciones en Prometheus (Estud-IA Semana 4 · Sesión 8).
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8000"
+        prometheus.io/path: "/metrics"
+    spec:
+      securityContext:
+        fsGroup: 10001
+      containers:
+        - name: webapp
+          # El workflow cd-gke.yml reemplaza esta referencia por el digest/SHA exacto en Artifact Registry.
+          image: us-central1-docker.pkg.dev/riskrag-mlops/riskrag-prod-repo/riskrag-webapp:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8000
+              name: http
+          envFrom:
+            - configMapRef:
+                name: riskrag-config
+          env:
+            - name: GEMINI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: riskrag-secrets
+                  key: GEMINI_API_KEY
+            - name: NEO4J_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: riskrag-secrets
+                  key: NEO4J_PASSWORD
+            - name: APP_VERSION
+              value: "gke-prod"
+          resources:
+            requests:
+              cpu: "500m"
+              memory: "2560Mi"
+            limits:
+              cpu: "2000m"
+              memory: "4608Mi"
+          # Sondas diferenciadas (Semana 4 · Sesión 7):
+          # - startupProbe: margen para arranque en frío / carga de bge-m3 en CPU.
+          # - livenessProbe (/healthz): solo verifica proceso vivo (evita bucles de reinicio).
+          # - readinessProbe (/readyz): retira el pod del balanceador si Qdrant o Neo4j caen.
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: 8000
+            periodSeconds: 10
+            failureThreshold: 18
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8000
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: 8000
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 3
+          volumeMounts:
+            - name: model-cache
+              mountPath: /data
+      volumes:
+        - name: model-cache
+          persistentVolumeClaim:
+            claimName: riskrag-model-cache
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: riskrag-webapp
+  namespace: riskrag
+  labels:
+    app: riskrag-webapp
+spec:
+  type: LoadBalancer
+  selector:
+    app: riskrag-webapp
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8000

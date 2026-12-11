@@ -248,7 +248,7 @@ PROVIDERS: dict[str, Provider] = {
 #     siempre. Aquí no hay trabajo hundido que proteger, así que va al proveedor
 #     más barato. Es el gasto que de verdad crece con el uso.
 DEFAULT_PROVIDER = "anthropic"
-DEFAULT_SYNTH_PROVIDER = "deepseek"
+DEFAULT_SYNTH_PROVIDER = "gemini"
 
 # Compatibilidad: el enrutado de Anthropic sigue exportándose con este nombre.
 MODEL_ROUTING: dict[str, str] = dict(_ANTHROPIC.routing)
@@ -268,6 +268,7 @@ class Settings:
     max_concurrency: int = 8            # hilos del extractor sin Batch API
     synth_model: str | None = None      # None => el modelo 'low' del proveedor
     synth_provider_name: str = ""       # "" => el mismo proveedor de la extracción
+    app_version: str = "dev"
 
     @classmethod
     def load(cls, env_path: Path | None = None, provider: str | None = None) -> "Settings":
@@ -311,9 +312,12 @@ class Settings:
             model_routing=routing,
             prices=prices,
             max_concurrency=int(os.environ.get("LLM_MAX_CONCURRENCY", "8")),
+            cache_db_path=(os.environ.get("CACHE_DB_PATH", "").strip()
+                           or str(_PROJECT_ROOT / ".cache" / "graph_extract.db")),
             synth_model=os.environ.get("LLM_SYNTH_MODEL") or None,
             synth_provider_name=(os.environ.get("LLM_SYNTH_PROVIDER")
                                  or DEFAULT_SYNTH_PROVIDER).strip().lower(),
+            app_version=os.environ.get("APP_VERSION", "dev").strip() or "dev",
         )
 
     def for_synthesis(self) -> "Settings":

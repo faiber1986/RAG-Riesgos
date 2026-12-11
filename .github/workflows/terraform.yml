@@ -1,0 +1,81 @@
+name: IaC — Terraform Validate, Plan & FinOps Lifecycle
+
+on:
+  pull_request:
+    paths:
+      - "infra/terraform/**"
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Entorno Terraform (dev o prod)"
+        required: true
+        default: "prod"
+        type: choice
+        options: ["dev", "prod"]
+      action:
+        description: "Acción IaC (destroy apaga GKE para ahorrar costos FinOps < $20 USD)"
+        required: true
+        default: "plan"
+        type: choice
+        options: ["plan", "apply", "destroy"]
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  terraform-static-validate:
+    name: Terraform Format & Validate (dev + prod)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.9.5"
+
+      - name: Check HCL formatting
+        run: terraform fmt -check -recursive infra/terraform
+
+      - name: Validate reusable module in dev and prod
+        run: |
+          for env_dir in infra/terraform/envs/dev infra/terraform/envs/prod; do
+            echo "==> Validating ${env_dir}"
+            terraform -chdir="${env_dir}" init -backend=false
+            terraform -chdir="${env_dir}" validate
+          done
+
+  terraform-cloud-action:
+    name: Terraform Cloud Lifecycle (${{ inputs.action || 'plan' }})
+    needs: [terraform-static-validate]
+    if: ${{ github.event_name == 'workflow_dispatch' && vars.GCP_PROJECT_ID != '' && vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/terraform/envs/${{ inputs.environment }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud via OIDC
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.9.5"
+
+      - name: Terraform Init (Remote State with GCS Locking)
+        run: terraform init -backend-config="bucket=${{ vars.GCP_PROJECT_ID }}-tfstate"
+
+      - name: Terraform Plan
+        if: ${{ inputs.action == 'plan' }}
+        run: terraform plan -var="project_id=${{ vars.GCP_PROJECT_ID }}"
+
+      - name: Terraform Apply
+        if: ${{ inputs.action == 'apply' }}
+        run: terraform apply -auto-approve -var="project_id=${{ vars.GCP_PROJECT_ID }}"
+
+      - name: Terraform Destroy (FinOps Cost Zeroing)
+        if: ${{ inputs.action == 'destroy' }}
+        run: terraform destroy -auto-approve -var="project_id=${{ vars.GCP_PROJECT_ID }}"

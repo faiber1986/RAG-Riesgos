@@ -1,0 +1,85 @@
+name: CI — Tests, Arquitectura, Sonar & Docker Build
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+permissions:
+  contents: read
+
+jobs:
+  pytest-and-architecture:
+    name: Pytest, Gobernanza Hexagonal & Cobertura
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install CPU-only PyTorch and project dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.2.0"
+          pip install -r requirements-local.txt
+
+      - name: Run Hexagonal Architecture Gate (AD-1 / RNF-01)
+        env:
+          AGENT_TRACE: "0"
+        run: |
+          python -m pytest rag_risk_pipeline/tests/test_architecture.py -v
+
+      - name: Run Full Unit Test Suite with Coverage XML
+        env:
+          AGENT_TRACE: "0"
+        run: |
+          python -m pytest rag_risk_pipeline/tests \
+            --cov=rag_risk_pipeline \
+            --cov-report=xml:coverage.xml \
+            --cov-report=term-missing \
+            -q
+
+      - name: SonarCloud Scan (Optional if SONAR_TOKEN is configured)
+        if: env.SONAR_TOKEN != ''
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        uses: SonarSource/sonarqube-scan-action@v4
+
+  docker-build-verify:
+    name: Multi-Stage CPU Docker Build (GHA Cache)
+    runs-on: ubuntu-latest
+    needs: [pytest-and-architecture]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build production image without pushing
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          load: true
+          tags: riskrag-webapp:ci-${{ github.sha }}
+          build-args: |
+            APP_VERSION=sha-${{ github.sha }}
+          cache-from: type=gha,scope=riskrag-cpu
+          cache-to: type=gha,scope=riskrag-cpu,mode=max
+
+      - name: Verify non-root UID 10001 and absence of .env in image
+        run: |
+          ACTUAL_UID="$(docker run --rm --entrypoint id riskrag-webapp:ci-${{ github.sha }} -u)"
+          echo "Container UID: ${ACTUAL_UID}"
+          test "${ACTUAL_UID}" = "10001"
+          docker run --rm --entrypoint sh riskrag-webapp:ci-${{ github.sha }} -c 'test ! -f /app/.env'

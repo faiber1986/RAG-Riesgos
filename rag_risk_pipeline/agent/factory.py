@@ -47,7 +47,7 @@ def build_toolbox(local_retriever, cross_retriever=None, global_retriever=None,
 
 def build_agent(router, local_retriever, cross_retriever=None, global_retriever=None,
                 synthesizer=None, *, chat=None, model: str = "", cache=None,
-                use_llm_policy: bool = True) -> RiskAgent:
+                use_llm_policy: bool = True, tracer=None) -> RiskAgent:
     """Construye el agente completo.
 
     `AGENT_MAX_ITERATIONS` y `AGENT_CONFIDENCE_FLOOR` permiten calibrar sin tocar
@@ -70,5 +70,5 @@ def build_agent(router, local_retriever, cross_retriever=None, global_retriever=
         policy, planner = heuristic, QuestionPlanner()
 
     return RiskAgent(router, toolbox, policy, planner, synthesizer,
-                     tracer=build_tracer(), floor=floor,
+                     tracer=tracer or build_tracer(), floor=floor,
                      max_iterations=max_iter, max_total_iterations=max_total)

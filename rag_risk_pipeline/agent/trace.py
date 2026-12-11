@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 import threading
 import time
 import uuid
@@ -63,12 +64,67 @@ class JsonlTracer:
             return None
 
 
-def build_tracer(path=None):
-    """Tracer según el entorno. `AGENT_TRACE=0` lo apaga; `AGENT_TRACE_PATH`
-    mueve el fichero."""
-    if os.getenv("AGENT_TRACE", "1") in ("0", "false", "False"):
+class StdoutJsonTracer:
+    """Emite una línea JSON estructurada a `stdout` para Fluent Bit / Cloud Logging.
+
+    En Kubernetes los pods son efímeros: escribir solo en disco perdería las
+    trazas al rotar réplicas. Emitir JSON de una línea por `stdout` permite que
+    el DaemonSet de Fluent Bit recolecte `/var/log/containers/*.log` sin acoplar
+    el agente a ningún SDK cloud (FRO-4).
+    """
+
+    def __init__(self, stream=None, version: str | None = None) -> None:
+        self._stream = stream
+        self._version = version or os.getenv("APP_VERSION", "dev")
+        self._lock = threading.Lock()
+
+    def record(self, run: dict) -> None:
+        try:
+            severity = "WARNING" if run.get("exhausted") or not run.get("answerable") else "INFO"
+            payload = {
+                "event": "riskrag_agent_trace",
+                "severity": severity,
+                "service": "riskrag-webapp",
+                "version": self._version,
+                **run,
+            }
+            line = json.dumps(payload, ensure_ascii=False, default=str)
+            out = self._stream if self._stream is not None else sys.stdout
+            with self._lock:
+                out.write(line + "\n")
+                out.flush()
+        except Exception:                             # noqa: BLE001
+            return None
+
+
+class CompositeTracer:
+    """Encadena varios `Tracer` independientes (p. ej. JSONL + stdout + Prometheus)."""
+
+    def __init__(self, tracers) -> None:
+        self._tracers = tuple(t for t in tracers if t is not None)
+
+    def record(self, run: dict) -> None:
+        for tracer in self._tracers:
+            try:
+                tracer.record(run)
+            except Exception:                         # noqa: BLE001
+                continue
+
+
+def build_tracer(path=None, extra_tracers=()):
+    """Tracer según el entorno. `AGENT_TRACE=0` apaga disco/stdout; `AGENT_TRACE_STDOUT=1`
+    añade emisión JSON por `stdout` para contenedores; `extra_tracers` encadena métricas."""
+    tracers = []
+    if os.getenv("AGENT_TRACE", "1") not in ("0", "false", "False"):
+        tracers.append(JsonlTracer(path or os.getenv("AGENT_TRACE_PATH") or DEFAULT_TRACE_PATH))
+        if os.getenv("AGENT_TRACE_STDOUT", "0") in ("1", "true", "True"):
+            tracers.append(StdoutJsonTracer())
+    tracers.extend(t for t in extra_tracers if t is not None)
+    if not tracers:
         return NullTracer()
-    return JsonlTracer(path or os.getenv("AGENT_TRACE_PATH") or DEFAULT_TRACE_PATH)
+    if len(tracers) == 1:
+        return tracers[0]
+    return CompositeTracer(tracers)
 
 
 def new_run_id() -> str:

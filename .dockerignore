@@ -1,0 +1,41 @@
+# Secretos y entorno local (NUNCA dentro de una capa Docker — Constitución v1.1.0)
+.env
+.env.*
+!.env.example
+
+# Historial Git, CI y metadatos de agentes/IDE
+.git/
+.github/
+.claude/
+.specify/
+_bmad/
+_bmad-output/
+.playwright-mcp/
+.vscode/
+
+# Entornos virtuales y cachés Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+coverage.xml
+
+# Corpus crudo, artefactos pesados y volúmenes locales de bases de datos
+Libros Riesgo/
+*.pdf
+*.zip
+artifacts/
+neo4j_data/
+neo4j_logs/
+qdrant_data/
+.cache/
+work/
+web_work/
+
+# Infraestructura declarativa y documentación pesada no requerida en runtime
+infra/
+docs/screenshots/
+specs/
+*.ps1
